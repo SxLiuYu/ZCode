@@ -27,6 +27,11 @@ jobs:
 
       - name: Build desktop
         run: pnpm --filter @zcode/desktop build
+        env:
+          # scripts/prebuilt-binary-extract.mjs 调 powershell.exe 5.1 做 Expand-Archive。
+          # runner 默认 PSModulePath 含 PS7 模块，5.1 会加载不兼容的 Archive 版本而报
+          # "Cannot find an overload for ExtractToDirectory"。限定到 5.1 自带模块目录。
+          PSModulePath: 'C:\Windows\system32\WindowsPowerShell\v1.0\Modules'
 
       - name: Show runtime host
         run: |
