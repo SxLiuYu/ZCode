@@ -293,6 +293,10 @@ export function spawnHostProcess(
       ...buildHostProcessEnv(dependencies.hostProcessLocalEnv),
       ...buildHostE2ECoverageEnv(),
       ZCODE_PROCESS_LABEL: label,
+      // Host 空闲超时（毫秒，0/不设 = 关闭）。透传给 host，见 host/index.ts 的 idle 检查。
+      ...(process.env.ZCODE_HOST_IDLE_TIMEOUT_MS
+        ? { ZCODE_HOST_IDLE_TIMEOUT_MS: process.env.ZCODE_HOST_IDLE_TIMEOUT_MS }
+        : {}),
       // macOS-only: the Computer Use Helper launcher runs inside this forked host utilityProcess, whose
       // code-signing identity is a nested Electron helper (NOT dev.zcode.app). Publish THIS (main
       // Electron) process's pid — which IS dev.zcode.app — so helperLauncher passes it as

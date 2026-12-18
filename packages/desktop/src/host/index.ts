@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { createHostDatabaseStartup } from "./database-startup/hostDatabaseStartup.js";
 import { isOffPeakTerminalStatus } from "@zcode/shared";
 import { createHostNetworkCapture } from "./hostNetworkCapture.js";
+import { startHostIdleTimeout } from "./hostIdleTimeout.js";
 import { randomUUID } from "node:crypto";
 import { createPluginSandboxRegistrationBridge } from "./pluginSandbox/index.js";
 import { createWindowTopicResourceRelay } from "./windowTopicResourceRelay.js";
@@ -3277,7 +3278,21 @@ process.on(
   }),
 );
 
+// ---- Host 空闲超时 ----
+// 设置 ZCODE_HOST_IDLE_TIMEOUT_MS（毫秒，0/不设 = 关闭）后，Host 在无 IPC 消息且无运行中任务
+// 超过该时长时优雅退出，Main 走既有 exit 处理回收。判定逻辑在 hostIdleTimeout.ts，便于单测。
+const hostIdleTimeout = startHostIdleTimeout({
+  timeoutMs: Number(process.env.ZCODE_HOST_IDLE_TIMEOUT_MS ?? 0),
+  hasRunningTasks: () => workspaceTaskTracker.getTotalRunningTaskCount() > 0,
+  logger,
+  onIdle: () => {
+    if (disposeHostResourcesInFlight) return;
+    void disposeHostResources("idle-timeout").finally(() => process.exit(0));
+  },
+});
+
 parentPort.on("message", async (e: Electron.MessageEvent) => {
+  hostIdleTimeout.touch();
   // 私有凭据回复先交给 bridge 校验并结束等待；通用校验丢弃非法回复会遗留文件锁。
   if (e.data?.type === HostMessageTypes.CredentialCipherResult) {
     const { type: _type, ...reply } = e.data;
