@@ -39,14 +39,16 @@ export function extractPrebuiltArchive({ archivePath, archiveExt, extractDir, cw
   mkdirSync(extractDir, { recursive: true });
   if (archiveExt === "zip") {
     if (process.platform === "win32") {
-      runCommand("powershell.exe", [
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-Command",
-        `Expand-Archive -LiteralPath '${archivePath.replaceAll("'", "''")}' -DestinationPath '${extractDir.replaceAll("'", "''")}' -Force`,
-      ]);
+      // Windows 10 1803+ 自带 bsdtar，直接支持 zip。用它替代 powershell Expand-Archive：
+      // CI runner 的 PSModulePath 会混入 PowerShell 7 的 Archive 模块，5.1 加载后报
+      // "Cannot find an overload for ExtractToDirectory"。显式走 System32 的 tar.exe，
+      // 避免 Git Bash 的 msys tar（不支持 zip）被 PATH 抢先解析。
+      const tarCwd = cwd ?? process.cwd();
+      runCommand(
+        join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe"),
+        ["-xf", resolveTarArchiveArg(archivePath, tarCwd), "-C", toTarPosixPath(extractDir)],
+        { cwd: tarCwd },
+      );
       return;
     }
 
